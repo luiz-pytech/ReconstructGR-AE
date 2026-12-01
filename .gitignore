@@ -1,0 +1,30 @@
+# Ambiente virtual
+.venv/
+venv/
+env/
+
+# Dados privados (DLIS, curvas extraídas) - nunca vão para o git
+data/
+
+# Modelos treinados e resultados (podem revelar dados privados)
+models/
+results/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Segredos
+.env
+
+# Editor / SO
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+PLANEJAMENTO.md
