@@ -11,7 +11,7 @@ Autoencoder convolucional 1D que comprime janelas de perfis de Gamma Ray (GR) em
 ## Resumo
 
 - Uma janela de ~10 m de GR (64 amostras) cabe em **8 números** com **R² = 0,97** em poços nunca vistos no treino.
-- Na compressão, o autoencoder supera o PCA só com resumos pequenos (2–3% menos erro com `d` = 4 e 8). Com `d` ≥ 16, o PCA é melhor.
+- Na compressão, o autoencoder supera o PCA só com resumos pequenos (2–3% menos RMSE com `d` = 4 e 8). Com `d` ≥ 16, o PCA é melhor.
 - A vantagem do autoencoder está na **organização do espaço latente**. O K-Means encontra grupos muito mais separados e estáveis nele do que no espaço do PCA.
 - Com as janelas centralizadas, os grupos correspondem a **quatro formas de perfil**: plana, funil, sino e pico central. Eles se repetem nos poços de teste e não dependem de poços específicos.
 
@@ -67,7 +67,8 @@ flowchart LR
 - **Reamostragem** para um passo único de 0,1524 m. Os poços vinham com passos de 0,051 a 0,200 m, de modo que uma janela de 64 amostras cobria de 3,3 a 12,8 m de rocha. Nos poços de passo fino, uma média móvel suaviza a curva antes da interpolação, para evitar *aliasing*.
 - **Normalização por poço** (z-score): remove diferenças de calibração entre ferramentas e bacias. Por isso o espaço latente descreve o GR em relação à média do próprio poço, não o nível absoluto em API.
 - **Janelas** de 64 amostras (~9,75 m) com *stride* 32 (metade de sobreposição): 19.818 janelas.
-- **Separação por poço inteiro** (70/15/15, semente 42): 52 poços de treino, 11 de validação e 11 de teste. As métricas medem a generalização para poços nunca vistos.
+- **Separação por poço inteiro** (70/15/15, semente 42): 52 poços de treino, 11 de validação e 11 de teste (13.707, 2.939 e 3.172 janelas). As métricas medem a generalização para poços nunca vistos.
+- **Centralização por janela** (`experiment.py`, só no notebook 04): cada janela tem sua própria média subtraída. Assim, o nível médio do GR sai da janela e sobra apenas a forma da curva. Esse é o pré-processamento do agrupamento por forma.
 
 **Modelo** (`autoencoder.py`)
 
@@ -75,7 +76,7 @@ flowchart LR
 |---|---|
 | Encoder | 3 × [Conv1d kernel 5, stride 2 → BatchNorm → ReLU], canais 16 → 32 → 64; comprimento 64 → 8 |
 | Gargalo | Linear(64 × 8 → `d`) gera o vetor latente `z` |
-| Decoder | Linear(`d` → 64 × 8), depois 3 × [interpolação linear ×2 → Conv1d kernel 5], espelhando o encoder |
+| Decoder | Linear(`d` → 64 × 8) → ReLU, depois 3 × [interpolação linear ×2 → Conv1d kernel 5], canais 64 → 32 → 16 → 1. Os dois primeiros blocos têm BatchNorm → ReLU; o último é linear, para permitir saída negativa (os dados estão em z-score) |
 | Treino | MSE, Adam (lr 0,001), batch 128, até 100 épocas, early stopping na validação (paciência 10) |
 | Tamanho | ~35 mil parâmetros com `d` = 8 |
 
@@ -104,6 +105,8 @@ No E4, a dependência entre grupo e poço é medida pelo V de Cramér, pela maio
 | 8 | **6,60** | 6,73 | 0,971 | 0,970 |
 | 16 | 4,05 | **3,15** | 0,989 | 0,993 |
 | 32 | 2,32 | **1,19** | 0,996 | 0,999 |
+
+A vantagem do autoencoder com `d` = 4 e 8 vale para o RMSE. No MAE, o PCA empata ou fica um pouco à frente (com `d` = 8: 3,40 API contra 3,52 do autoencoder). Ou seja, o autoencoder erra menos nos desvios grandes, mas não no erro típico.
 
 O modelo com `d` = 32 chegou ao limite de 100 épocas ainda melhorando, então está subtreinado. Os agrupamentos usam `d` = 8.
 
@@ -166,17 +169,24 @@ Testado com Python 3.13 em CPU (não precisa de GPU).
 git clone https://github.com/luiz-pytech/ReconstructGR-AE.git
 cd ReconstructGR-AE
 python -m venv .venv
-./.venv/Scripts/python.exe -m pip install -r requirements.txt   # Windows
-# source .venv/bin/activate && pip install -r requirements.txt   # Linux/macOS
+.venv\Scripts\activate          # Windows (PowerShell/cmd)
+# source .venv/bin/activate     # Linux/macOS
+pip install -r requirements.txt
 ```
 
-1. Extrair as curvas GR dos DLIS para o cache (`data/processed/curves/`). Isso é feito uma única vez:
+Os comandos abaixo supõem o ambiente virtual ativado e a raiz do repositório como diretório atual.
+
+1. Extrair as curvas GR dos DLIS para o cache (`data/processed/curves/`) e gerar o resumo dos poços (`data/processed/resumo_pocos.csv`). Isso é feito uma única vez:
 
    ```bash
-   python scripts/extrair_curvas.py            # use --overwrite para reextrair
+   python scripts/extrair_curvas.py                       # extrai só o que ainda não está em cache
+   python scripts/extrair_curvas.py --overwrite           # reextrai todos os poços
+   python scripts/extrair_curvas.py --dlis-dir <caminho>  # lê os DLIS de outro diretório
    ```
 
-2. Rodar os notebooks na ordem, com `notebooks/` como diretório de trabalho:
+   O diretório dos DLIS também pode ser indicado pela variável de ambiente `GR_DLIS_DIR`. O `--dlis-dir` tem prioridade sobre ela.
+
+2. Abrir o Jupyter (`jupyter lab`) e rodar os notebooks na ordem. Cada notebook precisa ter `notebooks/` como diretório de trabalho, que é o padrão do Jupyter. Todos recalculam o mesmo split a partir do cache, com os parâmetros de `config.py`. O 03 depende do modelo `d` = 8 treinado no 02; o 04 treina o próprio modelo.
 
    | Notebook | Conteúdo |
    |---|---|
@@ -185,14 +195,13 @@ python -m venv .venv
    | `03_espaco_latente.ipynb` | E2, E3 e E4 com as janelas normalizadas por poço |
    | `04_agrupamento_por_forma.ipynb` | E2, E3 e E4 com as janelas centralizadas |
 
-Os modelos são salvos em `models/` e reaproveitados nas execuções seguintes. Para treinar de novo, use `RETREINAR = True` no notebook 02. Métricas e figuras são gravadas em `results/`. Todas as etapas usam a semente 42.
+Os modelos são salvos em `models/` e reaproveitados nas execuções seguintes. Para treinar de novo, use `RETREINAR = True` nos notebooks 02 e 04. Métricas e figuras são gravadas em `results/`. Todas as etapas usam a semente 42.
 
 ## Estrutura
 
 ```text
 ReconstructGR-AE/
 ├── README.md
-├── PLANEJAMENTO.md          # planejamento e cronograma do projeto
 ├── requirements.txt
 ├── docs/figures/            # figuras agregadas usadas neste README
 ├── notebooks/               # 01 a 04 (publicados sem saídas)
