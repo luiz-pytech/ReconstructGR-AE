@@ -6,7 +6,7 @@ Autoencoder convolucional 1D que comprime janelas de perfis de Gamma Ray (GR) em
 
 **Autor:** Luiz Felipe de Souza Silva
 **Disciplina:** PPGEEC2327 · Tópicos Especiais em Processamento Inteligente da Informação
-**Contexto:** projeto final de Machine Learning aplicado à Geofísica. O planejamento completo está em [`PLANEJAMENTO.md`](PLANEJAMENTO.md).
+**Contexto:** projeto final de Machine Learning aplicado à Geofísica.
 
 ## Resumo
 
